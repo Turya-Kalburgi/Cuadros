@@ -114,14 +114,15 @@ export function ytDlpCookieVariants(): string[][] {
   const variants: string[][] = [];
   const cookiesFile = process.env.YTDLP_COOKIES_FILE?.trim();
   if (cookiesFile) variants.push(["--cookies", cookiesFile]);
+  // Try cookieless first so macOS Safari/Chrome cookie permissions don't block public videos.
+  variants.push([]);
   const rawBrowsers =
     process.env.YTDLP_COOKIES_FROM_BROWSERS ??
     process.env.YTDLP_COOKIES_FROM_BROWSER ??
-    "chrome,safari";
+    "chrome";
   for (const browser of rawBrowsers.split(",").map((item) => item.trim()).filter(Boolean)) {
     variants.push(["--cookies-from-browser", browser]);
   }
-  variants.push([]);
   return variants;
 }
 

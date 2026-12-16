@@ -26,7 +26,9 @@ def main():
     height = int(spec["height"])
     for item in spec["items"]:
         style = item.get("style", "stamp")
-        size = 42 if style == "hook" else 26
+        scale = width / 1080.0
+        base_size = 44 if style == "center" else (42 if style == "hook" else 26)
+        size = max(18, int(round(base_size * scale)))
         font = ImageFont.truetype(FONT, size)
         image = Image.new("RGBA", (width, height), (0, 0, 0, 0))
         draw = ImageDraw.Draw(image)
@@ -34,14 +36,17 @@ def main():
         lines = wrap(draw, text, font, int(width * 0.86))
         line_height = int(size * 1.3)
         block_height = line_height * len(lines)
-        if style == "hook":
+        if style == "center":
+            y = (height // 2) - (block_height // 2) + (line_height // 2)
+            stroke = max(2, int(round(3 * scale)))
+        elif style == "hook":
             y = int(height * 0.18)
-            stroke = 4
+            stroke = max(2, int(round(4 * scale)))
         else:
             y = max(int(height * 0.06), height - int(height * 0.12) - block_height)
-            stroke = 3
+            stroke = max(2, int(round(3 * scale)))
         for index, line in enumerate(lines):
-            if style == "hook":
+            if style in ("hook", "center"):
                 draw.text(
                     (width // 2, y + index * line_height),
                     line,

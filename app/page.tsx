@@ -5,6 +5,7 @@ import LibrarySection from "@/components/LibrarySection";
 import RecreateSection from "@/components/RecreateSection";
 import GenerateSection from "@/components/GenerateSection";
 import AutoClipsSection from "@/components/AutoClipsSection";
+import InstaUploadSection from "@/components/InstaUploadSection";
 import type {
   ClipRange,
   CropPosition,
@@ -161,8 +162,6 @@ function fetchLibraryClips(attempt: number): Promise<LibraryClip[]> {
 
 export default function StudioPage() {
   const [project, setProject] = useState<ProjectMeta | null>(null);
-  const [uploading, setUploading] = useState(false);
-  const [uploadPct, setUploadPct] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [tools, setTools] = useState<{ ffmpeg: boolean; ytDlp: boolean } | null>(null);
   const [ranges, setRanges] = useState<RangeRow[]>([]);
@@ -172,7 +171,6 @@ export default function StudioPage() {
   const [exporting, setExporting] = useState(false);
   const [selectedExport, setSelectedExport] = useState<ExportJob | null>(null);
   const [dragOver, setDragOver] = useState(false);
-  const [linkUrl, setLinkUrl] = useState("");
   const [importing, setImporting] = useState(false);
   const [stagedItems, setStagedItems] = useState<StagedItem[]>([]);
   const [importMode, setImportMode] = useState<"combine" | "separate">("combine");
@@ -198,7 +196,7 @@ export default function StudioPage() {
   const [bulkMore, setBulkMore] = useState(0);
   const [playhead, setPlayhead] = useState(0);
   const [sel, setSel] = useState<{ start: number; end: number } | null>(null);
-  const [homeView, setHomeView] = useState<"studio" | "library" | "recreate" | "generate" | "autoclips" | "templates">("studio");
+  const [homeView, setHomeView] = useState<"studio" | "library" | "recreate" | "generate" | "autoclips" | "insta" | "templates">("studio");
   const [newProjectModalOpen, setNewProjectModalOpen] = useState(false);
   const [generateModalOpen, setGenerateModalOpen] = useState(false);
   const [promptText, setPromptText] = useState("");
@@ -241,7 +239,7 @@ export default function StudioPage() {
     });
   }, []);
 
-  const setView = (v: "studio" | "library" | "recreate" | "generate" | "autoclips" | "templates") => {
+  const setView = (v: "studio" | "library" | "recreate" | "generate" | "autoclips" | "insta" | "templates") => {
     setHomeView(v);
     try {
       sessionStorage.setItem("cuadros:view", v);
@@ -431,8 +429,6 @@ export default function StudioPage() {
 
   const uploadFile = useCallback(async (file: File) => {
     setError(null);
-    setUploading(true);
-    setUploadPct(0);
     setSelectedExport(null);
     setRanges([]);
     try {
@@ -441,9 +437,6 @@ export default function StudioPage() {
         xhr.open("POST", "/api/projects");
         xhr.setRequestHeader("x-file-name", encodeURIComponent(file.name));
         xhr.setRequestHeader("Content-Type", "application/octet-stream");
-        xhr.upload.onprogress = (e) => {
-          if (e.lengthComputable) setUploadPct(Math.round((e.loaded / e.total) * 100));
-        };
         xhr.onload = () => {
           let body: unknown = null;
           try {
@@ -464,64 +457,8 @@ export default function StudioPage() {
       setProject(result.project);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Upload failed.");
-    } finally {
-      setUploading(false);
-      setUploadPct(0);
     }
   }, []);
-
-  // Video links pasted into the import box (space/newline/comma separated = several links).
-  const linkUrls = Array.from(
-    new Set(linkUrl.trim().split(/[\s,]+/).filter((t) => /^https?:\/\/\S+$/i.test(t))),
-  );
-
-  const importFromLink = useCallback(async () => {
-    setError(null);
-    const tokens = Array.from(
-      new Set((linkUrl ?? "").trim().split(/[\s,]+/).filter((t) => /^https?:\/\/\S+$/i.test(t))),
-    );
-    if (tokens.length === 0) {
-      setError("Paste a video link (https://…) — or several separated by spaces.");
-      return;
-    }
-    const queue = tokens.slice(0, MAX_LINKS);
-    setImporting(true);
-    setSelectedExport(null);
-    try {
-      const results = await Promise.allSettled(
-        queue.map(async (url) => {
-          const res = await fetch("/api/projects/from-url", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ url }),
-          });
-          const data = (await res.json()) as { project?: ProjectMeta; error?: string };
-          if (!res.ok || !data.project) throw new Error(data.error ?? "Import failed.");
-          return data.project;
-        }),
-      );
-      const ok: ProjectMeta[] = [];
-      const failures: string[] = [];
-      results.forEach((r) => {
-        if (r.status === "fulfilled") ok.push(r.value);
-        else failures.push(r.reason instanceof Error ? r.reason.message : "failed");
-      });
-      if (ok.length === 0) throw new Error(failures[0] ?? "Import failed.");
-      setBulkMore(ok.length - 1);
-      setProject(ok[0]);
-      setLinkUrl("");
-      const notes: string[] = [];
-      if (tokens.length > MAX_LINKS) {
-        notes.push(`Importing the first ${MAX_LINKS} of ${tokens.length} links.`);
-      }
-      if (failures.length > 0) notes.push(`${failures.length} link(s) could not start.`);
-      if (notes.length > 0) setError(notes.join(" "));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Import failed.");
-    } finally {
-      setImporting(false);
-    }
-  }, [linkUrl]);
 
   const importMusic = useCallback(
     async (urlArg?: string) => {
@@ -855,10 +792,6 @@ export default function StudioPage() {
     }
   };
 
-  const onPickFiles = (files: FileList | null) => {
-    onPickClips(files);
-  };
-
   // Reopen a project from the recent list; its saved draft is applied by the seed effect.
   const openProject = (p: ProjectMeta) => {
     audioPreviewRef.current?.pause();
@@ -1189,6 +1122,7 @@ export default function StudioPage() {
             {(
                 [
                   { key: "autoclips", label: "🧠 Auto Clips" },
+                  { key: "insta", label: "📸 Insta Upload" },
                   { key: "studio", label: "🎬 Studio" },
                   { key: "recreate", label: "✨ Recreate" },
                 { key: "generate", label: "⚡ Generate" },
@@ -1475,9 +1409,12 @@ export default function StudioPage() {
 
         {!project ? (
           <>
+          <div className={homeView === "insta" ? "" : "hidden"}>
+            <InstaUploadSection />
+          </div>
           {homeView === "autoclips" ? (
             <AutoClipsSection />
-          ) : homeView === "library" ? (
+          ) : homeView === "insta" ? null : homeView === "library" ? (
             <LibrarySection
               clips={libraryClips}
               selectedIds={librarySelected}

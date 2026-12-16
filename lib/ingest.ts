@@ -26,7 +26,7 @@ export type DownloadResult = {
 };
 
 function isRetryableYtDlpError(message: string): boolean {
-  return /sign in to confirm|bot|429|too many requests|login_required|cookie|unable to download webpage/i.test(
+  return /sign in to confirm|bot|429|too many requests|login_required|cookie|unable to download webpage|requested format|only images|operation not permitted|permission denied|failed to decrypt/i.test(
     message,
   );
 }
@@ -58,10 +58,15 @@ function runYtDlpOnce(
   onProgress?: (percent: number) => void,
 ): Promise<DownloadResult> {
   return new Promise<DownloadResult>((resolve, reject) => {
+    const extraPath = "/opt/homebrew/bin:/usr/local/bin";
+    const envPath = process.env.PATH ? `${extraPath}:${process.env.PATH}` : extraPath;
     const child = execFile(
       ytDlp,
       args,
-      { maxBuffer: MAX_OUTPUT_BUFFER, env: { ...process.env, PYTHONUNBUFFERED: "1" } },
+      {
+        maxBuffer: MAX_OUTPUT_BUFFER,
+        env: { ...process.env, PATH: envPath, PYTHONUNBUFFERED: "1" },
+      },
       (err, stdout, stderr) => {
         if (err) {
           const lines = (stderr || err.message).trim().split("\n").filter(Boolean);
@@ -122,8 +127,8 @@ async function runYtDlp(
       if (!isRetryableYtDlpError(lastMessage)) throw friendlyYtDlpError(lastMessage);
     }
   }
-  if (/sign in to confirm|bot|429|requested format|only images/i.test(lastMessage)) {
-    for (const browser of ["chrome", "safari"]) {
+  if (/sign in to confirm|bot|429|login_required/i.test(lastMessage)) {
+    for (const browser of ["chrome"]) {
       try {
         return await runYtDlpOnce(
           ytDlp,
@@ -141,7 +146,10 @@ async function runYtDlp(
           onProgress,
         );
       } catch (err) {
-        lastMessage = err instanceof Error ? err.message : String(err);
+        const msg = err instanceof Error ? err.message : String(err);
+        if (!/operation not permitted|permission denied/i.test(msg)) {
+          lastMessage = msg;
+        }
       }
     }
   }
@@ -168,11 +176,19 @@ export async function downloadVideoToDir(
   if (!url) throw new Error("Invalid video URL.");
   const cap = Math.min(2160, Math.max(360, Math.round(maxHeight)));
   await fs.mkdir(dir, { recursive: true });
-  const formats = [
-    `bv*[height<=${cap}]+ba[ext=m4a]/bv*[height<=${cap}]+ba/b[height<=${cap}]/b`,
-    "bestvideo+bestaudio/best",
-    "",
-  ];
+  const formats =
+    cap > 1080
+      ? [
+          `bv*[height<=${cap}]+ba[ext=m4a]/bv*[height<=${cap}]+ba/b[height<=${cap}]/b`,
+          "bestvideo+bestaudio/best",
+          "",
+        ]
+      : [
+          `bv*[vcodec^=avc1][height<=${cap}]+ba[ext=m4a]/b[vcodec^=avc1][height<=${cap}]`,
+          `bv*[height<=${cap}]+ba[ext=m4a]/bv*[height<=${cap}]+ba/b[height<=${cap}]/b`,
+          "bestvideo+bestaudio/best",
+          "",
+        ];
   let lastError: unknown = null;
   for (const format of formats) {
     await cleanupPartialFiles(dir, `${outBase}.`);
@@ -201,14 +217,15 @@ export async function downloadVideoToDir(
   throw lastError ?? new Error("Download failed.");
 }
 
-export async function downloadAudioFromUrl(
+export async function downloadAudioToDir(
   rawUrl: string,
-  projectId: string,
+  dir: string,
+  outBase = "music",
   onProgress?: (percent: number) => void,
 ): Promise<DownloadResult> {
   const url = normalizeVideoUrl(rawUrl);
   if (!url) throw new Error("Invalid music URL.");
-  const dir = projectDir(projectId);
+  await fs.mkdir(dir, { recursive: true });
   const args = [
     "--no-playlist",
     "--no-simulate",
@@ -226,15 +243,23 @@ export async function downloadAudioFromUrl(
     "--print",
     "after_move:filepath",
     "-o",
-    path.join(dir, "music.%(ext)s"),
+    path.join(dir, `${outBase}.%(ext)s`),
     url,
   ];
   try {
     return await runYtDlp(args, dir, onProgress);
   } catch (err) {
-    await cleanupPartialFiles(dir, "music.");
+    await cleanupPartialFiles(dir, `${outBase}.`);
     throw err;
   }
+}
+
+export async function downloadAudioFromUrl(
+  rawUrl: string,
+  projectId: string,
+  onProgress?: (percent: number) => void,
+): Promise<DownloadResult> {
+  return downloadAudioToDir(rawUrl, projectDir(projectId), "music", onProgress);
 }
 
 async function cleanupPartialFiles(dir: string, prefix: string): Promise<void> {

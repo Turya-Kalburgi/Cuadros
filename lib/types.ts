@@ -109,6 +109,10 @@ export type LibraryClip = {
   createdAt: string;
   tags: string[];
   meanColor?: { r: number; g: number; b: number } | null;
+  qualityScore?: number;
+  sceneLabel?: string;
+  cdnUrl?: string;
+  thumbUrl?: string;
 };
 
 export type RecreateBeat = "hook" | "setup" | "build" | "payoff" | "cta";
@@ -357,6 +361,96 @@ export type RecreateJobMeta = {
     captionsBurned?: boolean;
     captionWarning?: string | null;
   } | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type InstaUploadStatus =
+  | "downloading"
+  | "detecting-song"
+  | "matching"
+  | "rendering"
+  | "ready"
+  | "error";
+
+export type InstaColorGrade =
+  | "natural"
+  | "match-reel"
+  | "cinematic-warm"
+  | "crisp-editorial"
+  | "moody-film"
+  | "vibrant-clean";
+
+export type InstaDetectedSong = {
+  title: string | null;
+  artist: string | null;
+  query: string;
+  source: "metadata" | "ai" | "reel-audio";
+  matchedYoutubeUrl?: string | null;
+  matchedYoutubeTitle?: string | null;
+  partStartSeconds: number;
+  partEndSeconds: number;
+  audioMode: "exact-reel-audio" | "youtube-matched" | "match-footage" | "both";
+  energy?: "calm" | "medium" | "high";
+  theme?: string;
+};
+
+export type InstaShotMatch = {
+  index: number;
+  startAt: number;
+  durationSeconds: number;
+  refDescription: string;
+  clipId: string | null;
+  clipName: string | null;
+  sourceType?: "library" | "youtube";
+  clipIn: number;
+  clipOut: number;
+  matchReason: string;
+  dimension?: "fit" | "fill" | "square" | "4x5";
+};
+
+export type InstaUploadJobMeta = {
+  id: string;
+  status: InstaUploadStatus;
+  progress: number;
+  detail: string;
+  error?: string | null;
+  reelUrl: string;
+  reelTitle?: string | null;
+  titleMode?: "as-in-reel" | "custom";
+  exactTitle: string;
+  detectedSong?: InstaDetectedSong | null;
+  colorGrade: InstaColorGrade;
+  clipIds: string[];
+  youtubeUrls?: string[];
+  shots: InstaShotMatch[];
+  result?: {
+    fileName: string;
+    durationSeconds: number;
+    shotsCount: number;
+    clipsUsed: string[];
+    titleBurned: boolean;
+  } | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type InstaYtTimelineFrame = {
+  index: number;
+  timeSeconds: number;
+  label: string;
+};
+
+export type InstaYtTimelineMeta = {
+  id: string;
+  url: string;
+  title: string | null;
+  status: "downloading" | "extracting" | "ready" | "error";
+  progress: number;
+  detail: string;
+  error?: string | null;
+  durationSeconds: number;
+  frames: InstaYtTimelineFrame[];
   createdAt: string;
   updatedAt: string;
 };

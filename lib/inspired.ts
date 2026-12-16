@@ -14,7 +14,7 @@ function runFfmpeg(args: string[]): Promise<void> {
         reject(new Error("ffmpeg not found."));
         return;
       }
-      const child = execFile(ffmpeg, args, { maxBuffer: 32 * 1024 * 1024 }, (err) => {
+      execFile(ffmpeg, args, { maxBuffer: 32 * 1024 * 1024 }, (err) => {
         if (err) reject(new Error(`ffmpeg failed: ${err.message}`));
         else resolve();
       });

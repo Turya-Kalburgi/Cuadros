@@ -15,7 +15,7 @@ function resolveStorageRoot(): string {
       const pkg = JSON.parse(readFileSync(path.join(dir, "package.json"), "utf8")) as {
         name?: string;
       };
-      if (pkg.name === "cuadros" || pkg.name === "framemuse") return path.join(dir, "storage");
+      if (pkg.name === "cuadros") return path.join(dir, "storage");
     } catch {
       /* keep walking up */
     }
@@ -169,4 +169,36 @@ export async function ensureLibraryDirs(): Promise<void> {
 
 export async function ensureRecreateDirs(id: string): Promise<void> {
   await fs.mkdir(path.join(recreateDir(id), "work"), { recursive: true });
+}
+
+export function instaLibraryDir(): string {
+  return path.join(STORAGE_ROOT, "insta-library");
+}
+
+export function instaLibraryClipDir(clipId: string): string {
+  return path.join(instaLibraryDir(), clipId);
+}
+
+export function instaUploadRoot(): string {
+  return path.join(STORAGE_ROOT, "insta-upload");
+}
+
+export function instaUploadDir(id: string): string {
+  return path.join(instaUploadRoot(), id);
+}
+
+export function instaUploadMetaPath(id: string): string {
+  return path.join(instaUploadDir(id), "meta.json");
+}
+
+export async function ensureInstaUploadDirs(id: string): Promise<void> {
+  await fs.mkdir(path.join(instaUploadDir(id), "work"), { recursive: true });
+}
+
+export function instaYtCacheDir(id: string): string {
+  return path.join(STORAGE_ROOT, "insta-yt-cache", id);
+}
+
+export function instaYtCacheMetaPath(id: string): string {
+  return path.join(instaYtCacheDir(id), "meta.json");
 }

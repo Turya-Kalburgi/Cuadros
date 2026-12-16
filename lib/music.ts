@@ -104,12 +104,30 @@ export function rankSongResults(
   results: MusicSearchResult[],
   target: { title: string; artist: string },
 ): MusicSearchResult[] {
-  const bad = ["karaoke", "cover", "reaction", "tutorial", "sped up", "slowed", "lyric", "reverb", "remix"];
+  const bad = [
+    "karaoke",
+    "cover",
+    "reaction",
+    "tutorial",
+    "sped up",
+    "slowed",
+    "lyric",
+    "reverb",
+    "remix",
+    "playlist",
+    "compilation",
+    "1 hour",
+    "hours",
+    "mix",
+    "radio",
+    "full album",
+  ];
   const wanted = `${target.title} ${target.artist}`.toLowerCase();
   const wantedWords = wanted.split(/\W+/).filter((word) => word.length >= 3);
   const artist = target.artist.toLowerCase();
   const isBad = (item: MusicSearchResult) =>
-    bad.some((word) => item.title.toLowerCase().includes(word));
+    bad.some((word) => item.title.toLowerCase().includes(word)) ||
+    (item.duration !== null && item.duration > 480);
   const clean = results.filter((item) => !isBad(item));
   const pool = clean.length > 0 ? clean : results;
   const score = (item: MusicSearchResult) => {

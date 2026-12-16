@@ -129,7 +129,10 @@ function parseJson<T>(raw: string | null): T | null {
   }
 }
 
-export async function generateJson(prompt: string): Promise<{
+export async function generateJson(
+  prompt: string,
+  frames?: FrameSample[],
+): Promise<{
   data: unknown | null;
   provider: AiProvider;
 }> {
@@ -137,8 +140,8 @@ export async function generateJson(prompt: string): Promise<{
   if (provider === "none") return { data: null, provider };
   const raw =
     provider === "openai"
-      ? await callOpenAI({ prompt, json: true })
-      : await callGemini({ prompt });
+      ? await callOpenAI({ prompt, frames, json: true })
+      : await callGemini({ prompt, frames });
   return { data: parseJson<unknown>(raw), provider };
 }
 

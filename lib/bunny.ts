@@ -1,13 +1,17 @@
 import { createReadStream } from "fs";
 import { promises as fs } from "fs";
+import https from "https";
 import path from "path";
-import { Readable } from "stream";
 import { STORAGE_ROOT } from "./paths";
 
 const ZONE = process.env.BUNNY_STORAGE_ZONE?.trim() ?? "";
 const API_KEY = process.env.BUNNY_API_KEY?.trim() ?? "";
 const REGION = process.env.BUNNY_REGION?.trim() ?? "";
-const CDN_BASE = process.env.BUNNY_CDN_BASE?.trim().replace(/\/$/, "") ?? "";
+const RAW_CDN_BASE = process.env.BUNNY_CDN_BASE?.trim().replace(/\/$/, "") ?? "";
+const CDN_BASE =
+  RAW_CDN_BASE && !/^https?:\/\//i.test(RAW_CDN_BASE)
+    ? `https://${RAW_CDN_BASE}`
+    : RAW_CDN_BASE;
 const API_BASE =
   process.env.BUNNY_STORAGE_API_URL?.trim().replace(/\/$/, "") ??
   (REGION ? `https://${REGION}.storage.bunnycdn.com` : "https://storage.bunnycdn.com");
@@ -53,20 +57,59 @@ export function bunnyUrlForFile(localFile: string): string {
   return bunnyUrl(remotePath(localFile));
 }
 
+function putFileViaHttps(
+  targetUrl: string,
+  localFile: string,
+  size: number,
+  apiKey: string,
+): Promise<boolean> {
+  return new Promise((resolve) => {
+    const url = new URL(targetUrl);
+    const req = https.request(
+      {
+        protocol: url.protocol,
+        hostname: url.hostname,
+        port: url.port || 443,
+        path: `${url.pathname}${url.search}`,
+        method: "PUT",
+        headers: {
+          AccessKey: apiKey,
+          "Content-Type": "application/octet-stream",
+          "Content-Length": String(size),
+        },
+        timeout: 15 * 60 * 1000,
+      },
+      (res) => {
+        res.resume();
+        res.on("end", () => {
+          resolve(Boolean(res.statusCode && res.statusCode >= 200 && res.statusCode < 300));
+        });
+      },
+    );
+    req.on("timeout", () => {
+      req.destroy(new Error("Upload timeout"));
+    });
+    req.on("error", () => resolve(false));
+    const stream = createReadStream(localFile);
+    stream.on("error", () => {
+      req.destroy();
+      resolve(false);
+    });
+    stream.pipe(req);
+  });
+}
+
 export async function uploadToBunny(localFile: string): Promise<string | null> {
   if (!storageApiConfigured()) return null;
   const remote = remotePath(localFile);
   const target = `${API_BASE}/${encodeURIComponent(ZONE)}/${encodedPath(remote)}`;
   try {
-    const stream = Readable.toWeb(createReadStream(localFile)) as ReadableStream;
-    const response = await fetch(target, {
-      method: "PUT",
-      headers: { AccessKey: API_KEY, "Content-Type": "application/octet-stream" },
-      body: stream,
-      duplex: "half",
-    } as RequestInit & { duplex: "half" });
-    if (!response.ok) return null;
-    return bunnyUrl(remote);
+    const stat = await fs.stat(localFile);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const ok = await putFileViaHttps(target, localFile, stat.size, API_KEY);
+      if (ok) return bunnyUrl(remote);
+    }
+    return null;
   } catch {
     return null;
   }

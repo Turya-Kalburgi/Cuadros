@@ -6,7 +6,7 @@ import { PROJECT_ROOT } from "./paths";
 
 const execFileAsync = promisify(execFile);
 
-export type ReelTextStyle = "hook" | "stamp";
+export type ReelTextStyle = "hook" | "stamp" | "center";
 
 export type ReelTextItem = {
   file: string;
